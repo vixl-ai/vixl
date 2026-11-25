@@ -24,13 +24,13 @@ todos:
     status: completed
   - id: ui
     content: "Build ChatToolRunImages thumbnails and dialog, wire into ChatToolRun (shadcn MCP first)"
-    status: pending
+    status: completed
   - id: tests
     content: "Add vitest and Rust tests for the image pipeline"
-    status: pending
+    status: completed
   - id: ci
     content: "Run npm run ci and cargo test, fix findings"
-    status: pending
+    status: in_progress
 ---
 
 # Show tool-loaded images in the chat timeline
