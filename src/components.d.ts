@@ -105,6 +105,8 @@ declare module 'vue' {
     ChatTodoTimeline: typeof import('./components/chat/ChatTodoTimeline.vue')['default']
     ChatToolCard: typeof import('./components/chat/ChatToolCard.vue')['default']
     ChatToolRun: typeof import('./components/chat/ChatToolRun.vue')['default']
+    ChatToolRunImages: typeof import('./components/chat/ChatToolRunImages.vue')['default']
+    ChatToolRunImageThumb: typeof import('./components/chat/ChatToolRunImageThumb.vue')['default']
     ChatTurnFilesChanged: typeof import('./components/chat/ChatTurnFilesChanged.vue')['default']
     ChatUsageTokenMetrics: typeof import('./components/chat/ChatUsageTokenMetrics.vue')['default']
     Checkpoint: typeof import('./components/ai-elements/checkpoint/Checkpoint.vue')['default']

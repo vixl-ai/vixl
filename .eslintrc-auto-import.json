@@ -225,6 +225,7 @@
     "useCached": true,
     "useChatContextActions": true,
     "useChatContextBudgetSync": true,
+    "useChatImage": true,
     "useChatProjectId": true,
     "useChatPromptBridge": true,
     "useChatPromptEditor": true,
