@@ -12,16 +12,16 @@ lastBuildModel: "gateway::alibaba/qwen4-max"
 todos:
   - id: tag-staging
     content: "Tag staged images with toolCallId at the three staging call sites"
-    status: in_progress
+    status: completed
   - id: rust-store
     content: "Add Rust chat image save/read/copy commands under the chat directory"
-    status: in_progress
+    status: completed
   - id: stage-persist
     content: "Save normalized bytes in stage.ts and keep imageId on staged images"
-    status: in_progress
+    status: completed
   - id: toolrun-refs
     content: "Carry ToolRunImage refs through tool-result event, persistence, live store, and hydration"
-    status: in_progress
+    status: completed
   - id: ui
     content: "Build ChatToolRunImages thumbnails and dialog, wire into ChatToolRun (shadcn MCP first)"
     status: pending
