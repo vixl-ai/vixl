@@ -9,6 +9,7 @@ import attachTurnEnded, { parseAgentStop } from './attach-turn-ended'
 import { parseChatArtifact, parseChatDiffs, parseTodoItems } from './helpers'
 import hydrateTimelineBuilder, { type HydrateAccumulator } from './hydrate-timeline-builder'
 import { pushHarnessWakeUserMessage } from './hydrate-wake'
+import parseToolRunImages from './parse-tool-run-images'
 import {
   closeRunningTools,
   createStep,
@@ -232,6 +233,7 @@ const applyHydrateHarnessEvent = (
 
   if (type === 'tool-run') {
     const persistedStatus = harnessEvent.status as ToolRun['status'] | undefined
+    const parsedImages = parseToolRunImages(harnessEvent.images)
     const run: ToolRun = {
       toolCallId: String(harnessEvent.toolCallId ?? ''),
       name: String(harnessEvent.name ?? 'tool'),
@@ -243,6 +245,7 @@ const applyHydrateHarnessEvent = (
       ),
       artifact: parseChatArtifact(harnessEvent.artifact),
       diffs: rawToolPayload(parseChatDiffs(harnessEvent.diffs)),
+      ...(parsedImages ? { images: parsedImages } : {}),
     }
     if (!run.toolCallId) {
       return true

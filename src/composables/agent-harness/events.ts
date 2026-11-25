@@ -132,6 +132,7 @@ export default (state: AgentHarnessState, attention: AttentionHelpers, deps: Eve
         result: rawToolPayload(event.result),
         artifact: event.artifact ?? existing?.artifact,
         diffs: rawToolPayload(event.diffs ?? existing?.diffs),
+        ...(event.images?.length ? { images: event.images } : {}),
         started: true,
       }
       toolRuns.value = toolRuns.value.map((item) =>

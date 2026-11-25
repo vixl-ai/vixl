@@ -6,6 +6,7 @@ import type { FileDiff } from '@/types/harness/file-diff'
 import type { ApprovalKind, PermissionScope } from '@/types/harness/permission'
 import type { QuestionItem } from '@/types/harness/question-item'
 import type { SideTaskKind } from '@/types/harness/side-task-kind'
+import type { ToolRunImage } from '@/types/harness/tool-run-image'
 import type { SubagentWorkspace } from '@/types/harness/subagent-record'
 import type { ChatMeta } from '@/types/chat/chat-meta'
 import type { BillableUsageRecord } from '@/types/billing/billable-usage-record'
@@ -46,6 +47,7 @@ export type HarnessEvent =
       isError?: boolean
       artifact?: ChatArtifact
       diffs?: FileDiff[]
+      images?: ToolRunImage[]
     }
   | { type: 'step-start'; stepId: string }
   | { type: 'step-finish'; stepId: string }

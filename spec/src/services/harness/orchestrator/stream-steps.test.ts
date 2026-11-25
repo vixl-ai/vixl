@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HarnessEvent } from '@/types/harness/harness-event'
+import type { StagedImage } from '@/types/harness/staged-image'
 
 const persistStepBoundary = vi.hoisted(() =>
   vi.fn<(...args: unknown[]) => Promise<void>>().mockResolvedValue(undefined),
@@ -21,6 +22,20 @@ vi.mock('@/services/harness/orchestrator/persistence', () => ({
   persistToolRun: (...args: unknown[]) => persistToolRun(...args),
 }))
 
+const peekStagedToolImages = vi.hoisted(() =>
+  vi.fn<(args: { chatId: string; turnId: string; toolCallId: string }) => StagedImage[]>(
+    () => [],
+  ),
+)
+
+vi.mock('@/services/harness/image-stage', () => ({
+  peekStagedToolImages: (args: {
+    chatId: string
+    turnId: string
+    toolCallId: string
+  }) => peekStagedToolImages(args),
+}))
+
 import createStreamSteps from '@/services/harness/orchestrator/stream-steps'
 import { recordToolDiff, takeToolDiff } from '@/services/harness/shared/tool-diff-handoff'
 
@@ -39,6 +54,7 @@ describe('stream-steps live workspace persist', () => {
     const steps = createStreamSteps({
       workspace,
       chatId: 'chat-1',
+      turnId: 'turn-1',
       onEvent,
     })
 
@@ -82,6 +98,7 @@ describe('stream-steps reasoning duration', () => {
         projectName: 'Proj',
       },
       chatId: 'chat-1',
+      turnId: 'turn-1',
       onEvent,
     })
     return { steps, onEvent }
@@ -209,6 +226,7 @@ describe('stream-steps tool-result diffs', () => {
         projectName: 'Proj',
       },
       chatId: 'chat-1',
+      turnId: 'turn-1',
       onEvent,
     })
     return { steps, onEvent }
@@ -258,5 +276,91 @@ describe('stream-steps tool-result diffs', () => {
     const event = resultEvents(onEvent)[0]
     expect(event && event.type === 'tool-result' ? event.diffs : undefined).toBeUndefined()
     expect(takeToolDiff('tc-error')).toBeUndefined()
+  })
+})
+
+describe('stream-steps tool-result images', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    peekStagedToolImages.mockReturnValue([])
+  })
+
+  const makeSteps = () => {
+    const onEvent = vi.fn<(event: HarnessEvent) => void>()
+    const steps = createStreamSteps({
+      workspace: {
+        projectSlug: 'proj',
+        projectRoot: '/proj',
+        projectName: 'Proj',
+      },
+      chatId: 'chat-1',
+      turnId: 'turn-1',
+      onEvent,
+    })
+    return { steps, onEvent }
+  }
+
+  const resultEvents = (onEvent: ReturnType<typeof vi.fn>): HarnessEvent[] =>
+    onEvent.mock.calls
+      .map((call) => call[0])
+      .filter((event) => event.type === 'tool-result')
+
+  it('attaches refs for staged images that were saved to disk', async () => {
+    peekStagedToolImages.mockReturnValue([
+      {
+        dataUrl: 'data:image/png;base64,aaaa',
+        mediaType: 'image/png',
+        source: 'shot.png',
+        toolCallId: 'tc-image',
+        imageId: 'abc123.png',
+      },
+    ])
+    const { steps, onEvent } = makeSteps()
+    await steps.beginStep()
+    await steps.emitToolResult('tc-image', 'read_file', {
+      path: 'shot.png',
+      loadedIntoContext: true,
+    })
+
+    expect(peekStagedToolImages).toHaveBeenCalledWith({
+      chatId: 'chat-1',
+      turnId: 'turn-1',
+      toolCallId: 'tc-image',
+    })
+    const event = resultEvents(onEvent)[0]
+    expect(event && event.type === 'tool-result' ? event.images : undefined).toEqual([
+      { id: 'abc123.png', mediaType: 'image/png', source: 'shot.png' },
+    ])
+    expect(persistToolRun.mock.calls[0]?.[10]).toEqual([
+      { id: 'abc123.png', mediaType: 'image/png', source: 'shot.png' },
+    ])
+  })
+
+  it('omits images when nothing was staged for the tool call', async () => {
+    const { steps, onEvent } = makeSteps()
+    await steps.beginStep()
+    await steps.emitToolResult('tc-plain', 'grep', { matches: 1 })
+
+    const event = resultEvents(onEvent)[0]
+    expect(event && event.type === 'tool-result' ? event.images : undefined).toBeUndefined()
+    expect(persistToolRun.mock.calls[0]?.[10]).toBeUndefined()
+  })
+
+  it('omits images for staged bytes that were never saved', async () => {
+    peekStagedToolImages.mockReturnValue([
+      {
+        dataUrl: 'data:image/png;base64,aaaa',
+        mediaType: 'image/png',
+        source: 'shot.png',
+        toolCallId: 'tc-unsaved',
+      },
+    ])
+    const { steps, onEvent } = makeSteps()
+    await steps.beginStep()
+    await steps.emitToolResult('tc-unsaved', 'read_file', { path: 'shot.png' })
+
+    const event = resultEvents(onEvent)[0]
+    expect(event && event.type === 'tool-result' ? event.images : undefined).toBeUndefined()
+    expect(persistToolRun.mock.calls[0]?.[10]).toBeUndefined()
   })
 })

@@ -209,6 +209,7 @@ export default (options: AgentHarnessOptions): AgentHarness => {
 
 export type { AgentHarnessOptions } from '@/types/harness/agent-harness-options'
 export type { ToolRun } from '@/types/harness/tool-run'
+export type { ToolRunImage } from '@/types/harness/tool-run-image'
 export type { SubagentEntry } from '@/types/harness/subagent-entry'
 export type { ApprovalResolution } from '@/services/harness/permission/approval-gate'
 export type { PendingApprovalView } from '@/services/harness/permission/gate'

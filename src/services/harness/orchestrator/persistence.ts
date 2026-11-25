@@ -2,6 +2,7 @@ import type { AgentStop } from '@/types/chat/agent-stop'
 import type { ChatArtifact } from '@/types/chat/chat-artifact'
 import type { FileDiff } from '@/types/harness/file-diff'
 import type { HarnessEvent, TodoItem } from '@/types/harness/harness-event'
+import type { ToolRunImage } from '@/types/harness/tool-run-image'
 import { appendChatLine } from '@/services/vixl/vixl-tauri'
 import capToolRunPayload from './cap-tool-run-payload'
 import { nowIso } from './helpers'
@@ -25,6 +26,7 @@ export const persistToolRun = async (
   result?: unknown,
   artifact?: ChatArtifact,
   diffs?: FileDiff[],
+  images?: ToolRunImage[],
 ): Promise<void> => {
   await persistLine(projectSlug, chatId, {
     id: toolCallId,
@@ -41,6 +43,8 @@ export const persistToolRun = async (
       result: capToolRunPayload(result),
       ...(artifact ? { artifact: capToolRunPayload(artifact) } : {}),
       ...(diffs ? { diffs: capToolRunPayload(diffs) } : {}),
+      // Image refs are ids and short strings, so they ride along uncapped.
+      ...(images ? { images } : {}),
     },
   })
 }

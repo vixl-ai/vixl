@@ -72,6 +72,7 @@ const drainMcpToolImages = async (
   ctx: HarnessToolContext,
   result: unknown,
   source: string,
+  toolCallId: string,
 ): Promise<unknown> => {
   const { images, result: lifted, redacted } = liftMcpToolImages({
     result,
@@ -87,7 +88,7 @@ const drainMcpToolImages = async (
 
   try {
     for (const image of images) {
-      await ctx.stageImage(image)
+      await ctx.stageImage({ ...image, toolCallId })
     }
     if (images.length < redacted) {
       return withResultFields(lifted, { note: COULD_NOT_LOAD_IMAGE })
@@ -200,7 +201,7 @@ const callMcpTool = (ctx: HarnessToolContext) =>
 
       try {
         return assertOkMcpResult(
-          await drainMcpToolImages(ctx, await invokeTool(), source),
+          await drainMcpToolImages(ctx, await invokeTool(), source, toolCallId),
           toolName,
         )
       } catch (error) {
@@ -232,7 +233,12 @@ const callMcpTool = (ctx: HarnessToolContext) =>
 
         try {
           return assertOkMcpResult(
-            await drainMcpToolImages(ctx, await invokeTool(), source),
+            await drainMcpToolImages(
+              ctx,
+              await invokeTool(),
+              source,
+              toolCallId,
+            ),
             toolName,
           )
         } catch (retryError) {

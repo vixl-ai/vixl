@@ -7,6 +7,14 @@ const turnKey = (chatId: string, turnId: string): string => `${chatId}\0${turnId
 const imageStageStore = {
   get: (chatId: string, turnId: string): StagedImage[] =>
     byTurn.get(turnKey(chatId, turnId)) ?? [],
+  getForTool: (
+    chatId: string,
+    turnId: string,
+    toolCallId: string,
+  ): StagedImage[] =>
+    (byTurn.get(turnKey(chatId, turnId)) ?? []).filter(
+      (image) => image.toolCallId === toolCallId,
+    ),
   set: (chatId: string, turnId: string, images: StagedImage[]): void => {
     byTurn.set(turnKey(chatId, turnId), images)
   },

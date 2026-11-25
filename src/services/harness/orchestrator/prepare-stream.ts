@@ -238,6 +238,7 @@ export default async (input: HarnessStreamInput): Promise<PreparedHarnessStream>
         ? {
             stageImage: (image: StagedImage) =>
               stageImage({
+                projectSlug: workspace.projectSlug,
                 chatId,
                 turnId: assistantId,
                 image,
@@ -268,7 +269,7 @@ export default async (input: HarnessStreamInput): Promise<PreparedHarnessStream>
   )
   const tools = filterToolsForMode(mode, allTools)
 
-  const steps = createStreamSteps({ workspace, chatId, onEvent })
+  const steps = createStreamSteps({ workspace, chatId, turnId: assistantId, onEvent })
 
   return {
     model,

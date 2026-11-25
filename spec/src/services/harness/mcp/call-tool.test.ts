@@ -338,6 +338,7 @@ describe('build-tools call_mcp_tool args normalization', () => {
       dataUrl: 'data:image/png;base64,QUJD',
       mediaType: 'image/png',
       source: 'brave/brave_web_search',
+      toolCallId: 'tc-mcp-image-stage',
     })
     const serialized = JSON.stringify(result)
     expect(serialized).toContain('[image loaded into context]')
@@ -599,6 +600,7 @@ describe('build-tools call_mcp_tool args normalization', () => {
       dataUrl: 'data:image/png;base64,QUJD',
       mediaType: 'image/png',
       source: 'brave/brave_web_search',
+      toolCallId: 'tc-mcp-is-error-absent-image',
     })
     const serialized = JSON.stringify(result)
     expect(serialized).toContain('[image loaded into context]')
