@@ -8,6 +8,7 @@ import { ChevronRightIcon, XIcon } from '@lucide/vue'
 import type { ChatArtifact } from '@/types/chat/chat-artifact'
 import type { ToolRun } from '@/types/harness/tool-run'
 import type { FileDiff } from '@/types/harness/file-diff'
+import type { ToolRunImage } from '@/types/harness/tool-run-image'
 import countDiffLines from '@/utils/count-diff-lines'
 import formatToolRunLabel from '@/utils/format-tool-run-label'
 import { isTerminalToolName } from '@/utils/parse-terminal-tool-view'
@@ -80,6 +81,8 @@ const ownerTitle = computed((): string | null => {
 })
 const diffs = computed((): FileDiff[] => props.run.diffs ?? [])
 const hasDiffs = computed(() => diffs.value.length > 0 && props.run.status === 'done')
+const images = computed((): ToolRunImage[] => props.run.images ?? [])
+const hasImages = computed(() => images.value.length > 0)
 const showInput = computed(() => props.run.args !== undefined && !hasDiffs.value)
 const argsText = computed(() => (showInput.value ? formatDetail(props.run.args) : ''))
 const resultText = computed(() => formatDetail(props.run.result))
@@ -139,6 +142,7 @@ const showRawOutput = computed(
 )
 const hasCollapsibleContent = computed(
   () =>
+    hasImages.value ||
     hasDetails.value ||
     hasDiffs.value ||
     codebaseArtifacts.value.length > 0 ||
@@ -199,6 +203,7 @@ const diffCounts = computed(() => {
         </span>
       </CollapsibleTrigger>
     </div>
+    <ChatToolRunImages v-if="hasImages" :images="images" class="mt-1.5 pl-5" />
     <CollapsibleContent
       class="mt-1 space-y-2 border-l border-border/60 pl-5 text-xs text-muted-foreground"
     >
