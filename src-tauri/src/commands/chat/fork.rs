@@ -78,6 +78,11 @@ pub async fn fork_chat(
         ) {
             log::warn!("Failed to copy file checkpoints on fork: {error}");
         }
+        if let Err(error) =
+            super::images::copy_chat_images(&app, &project_slug, &source_id, &new_id)
+        {
+            log::warn!("Failed to copy chat images on fork: {error}");
+        }
         Ok(new_meta)
     })
     .await
