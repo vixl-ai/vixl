@@ -121,6 +121,7 @@ describe('read_file tool images', () => {
       dataUrl: 'data:image/png;base64,aaaa',
       mediaType: 'image/png',
       source: 'shot.png',
+      toolCallId: 'call-1',
     })
     expect(result).toEqual({
       path: 'shot.png',
@@ -195,6 +196,7 @@ describe('read_file tool images', () => {
       dataUrl: 'data:image/png;base64,aaaa',
       mediaType: 'image/png',
       source: 'shot.png',
+      toolCallId: 'call-1',
     })
     expect(result).toEqual({
       path: 'shot.png',

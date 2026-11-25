@@ -128,6 +128,7 @@ const readFile = (ctx: HarnessToolContext) =>
           dataUrl: `data:${mimeType};base64,${base64}`,
           mediaType: mimeType,
           source: resolvedPath,
+          toolCallId,
         })
       } catch (error) {
         return {

@@ -135,6 +135,7 @@ const webFetchTool = (ctx: HarnessToolContext) =>
               dataUrl: `data:${mediaType};base64,${response.bodyBase64}`,
               mediaType,
               source: parsed.href,
+              toolCallId,
             })
           } catch (error) {
             return {

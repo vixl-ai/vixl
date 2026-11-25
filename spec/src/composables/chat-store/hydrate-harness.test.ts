@@ -779,6 +779,94 @@ describe('hydrate-harness subagent-event', () => {
   })
 })
 
+describe('hydrate-harness tool-run images', () => {
+  const imagesOf = (acc: HydrateAccumulator) => {
+    const tools = acc.pendingTurn?.steps.flatMap((step) => step.tools) ?? []
+    return tools[0]?.images
+  }
+
+  it('keeps well formed image refs on the hydrated run', () => {
+    const acc = emptyAcc()
+    applyHydrateHarnessEvent(
+      acc,
+      {
+        type: 'tool-run',
+        toolCallId: 'tc-1',
+        name: 'read_file',
+        status: 'done',
+        args: { path: 'shot.png' },
+        stepId: 'step-1',
+        images: [
+          { id: 'abc123.png', mediaType: 'image/png', source: 'shot.png' },
+        ],
+      },
+      noopFlush,
+    )
+    expect(imagesOf(acc)).toEqual([
+      { id: 'abc123.png', mediaType: 'image/png', source: 'shot.png' },
+    ])
+  })
+
+  it('drops malformed entries and keeps the valid ones', () => {
+    const acc = emptyAcc()
+    applyHydrateHarnessEvent(
+      acc,
+      {
+        type: 'tool-run',
+        toolCallId: 'tc-2',
+        name: 'web_fetch',
+        status: 'done',
+        stepId: 'step-1',
+        images: [
+          { id: 'good.png', mediaType: 'image/png', source: 'https://a.test/a.png' },
+          { id: '', mediaType: 'image/png', source: 'https://a.test/b.png' },
+          { id: 'no-media.png', source: 'https://a.test/c.png' },
+          { id: 'no-source.webp', mediaType: 'image/webp' },
+          'nope',
+          null,
+          ['nested'],
+        ],
+      },
+      noopFlush,
+    )
+    expect(imagesOf(acc)).toEqual([
+      { id: 'good.png', mediaType: 'image/png', source: 'https://a.test/a.png' },
+    ])
+  })
+
+  it('omits images when the payload is not an array or holds no valid ref', () => {
+    const notArray = emptyAcc()
+    applyHydrateHarnessEvent(
+      notArray,
+      {
+        type: 'tool-run',
+        toolCallId: 'tc-3',
+        name: 'read_file',
+        status: 'done',
+        stepId: 'step-1',
+        images: { id: 'abc.png' },
+      },
+      noopFlush,
+    )
+    expect(imagesOf(notArray)).toBeUndefined()
+
+    const allBroken = emptyAcc()
+    applyHydrateHarnessEvent(
+      allBroken,
+      {
+        type: 'tool-run',
+        toolCallId: 'tc-4',
+        name: 'read_file',
+        status: 'done',
+        stepId: 'step-1',
+        images: [{ id: 7 }, { mediaType: 'image/png' }],
+      },
+      noopFlush,
+    )
+    expect(imagesOf(allBroken)).toBeUndefined()
+  })
+})
+
 describe('hydrate-harness pending subagents', () => {
   it('merges pending subagents on flush and keeps later events on that item', () => {
     const acc = emptyAcc()

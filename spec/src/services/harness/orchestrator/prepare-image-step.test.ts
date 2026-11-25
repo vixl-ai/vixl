@@ -22,6 +22,10 @@ vi.mock('@/utils/normalize-image-data-url', () => ({
     normalizeImageDataUrl(args),
 }))
 
+vi.mock('@/services/chat/images/save', () => ({
+  default: async () => ({ id: 'saved.png' }),
+}))
+
 const pngDataUrl = (label: string): string => {
   const signature = String.fromCharCode(
     0x89,
@@ -86,6 +90,7 @@ describe('prepare-image-step', () => {
 
   it('appends a synthetic user file message when inner returns undefined', async () => {
     await stageImage({
+      projectSlug: 'proj',
       chatId: 'chat-1',
       turnId: 'turn-1',
       image: {
@@ -95,6 +100,7 @@ describe('prepare-image-step', () => {
       },
     })
     await stageImage({
+      projectSlug: 'proj',
       chatId: 'chat-1',
       turnId: 'turn-1',
       image: {
@@ -144,6 +150,7 @@ describe('prepare-image-step', () => {
 
   it('appends a synthetic user file message onto compacted messages', async () => {
     await stageImage({
+      projectSlug: 'proj',
       chatId: 'chat-1',
       turnId: 'turn-1',
       image: {

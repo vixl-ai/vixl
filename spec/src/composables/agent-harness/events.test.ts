@@ -257,6 +257,58 @@ describe('agent-harness events partial tool path', () => {
   })
 })
 
+describe('agent-harness events tool-result images', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('copies image refs onto the live run', () => {
+    const state = buildState()
+    const { handleEvent } = createEvents(state, buildAttention(), deps)
+
+    handleEvent({
+      type: 'tool-input-start',
+      toolCallId: 'call-img',
+      name: 'read_file',
+    })
+    handleEvent({
+      type: 'tool-result',
+      toolCallId: 'call-img',
+      result: { path: 'shot.png', loadedIntoContext: true },
+      images: [{ id: 'abc123.png', mediaType: 'image/png', source: 'shot.png' }],
+    })
+
+    expect(state.toolRuns.value[0]?.images).toEqual([
+      { id: 'abc123.png', mediaType: 'image/png', source: 'shot.png' },
+    ])
+    expect(state.session.upsertLocalToolRun).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        toolCallId: 'call-img',
+        images: [{ id: 'abc123.png', mediaType: 'image/png', source: 'shot.png' }],
+      }),
+    )
+  })
+
+  it('leaves images off the run when the tool staged none', () => {
+    const state = buildState()
+    const { handleEvent } = createEvents(state, buildAttention(), deps)
+
+    handleEvent({
+      type: 'tool-input-start',
+      toolCallId: 'call-text',
+      name: 'grep',
+    })
+    handleEvent({
+      type: 'tool-result',
+      toolCallId: 'call-text',
+      result: { matches: 1 },
+    })
+
+    expect(state.toolRuns.value[0]?.images).toBeUndefined()
+    expect(state.toolRuns.value[0]).not.toHaveProperty('images')
+  })
+})
+
 const billableRecord = (
   patch: Partial<BillableUsageRecord> & Pick<BillableUsageRecord, 'id' | 'source'>,
 ): BillableUsageRecord => ({

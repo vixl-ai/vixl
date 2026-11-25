@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearStagedImages,
   drainStagedImages,
+  peekStagedToolImages,
   resetImageStageForTests,
   stageImage,
 } from '@/services/harness/image-stage'
@@ -23,6 +24,10 @@ vi.mock('@/utils/normalize-image-data-url', () => ({
     args: { dataUrl: string; mediaType: string },
   ): Promise<{ dataUrl: string; mediaType: string }> =>
     normalizeImageDataUrl(args),
+}))
+
+vi.mock('@/services/chat/images/save', () => ({
+  default: async () => ({ id: 'saved.png' }),
 }))
 
 const pngDataUrl = (label: string): string => {
@@ -47,6 +52,7 @@ describe('image-stage registry', () => {
 
   it('normalizes each image before storing', async () => {
     await stageImage({
+      projectSlug: 'proj',
       chatId: 'chat-1',
       turnId: 'turn-1',
       image: {
@@ -65,12 +71,14 @@ describe('image-stage registry', () => {
         dataUrl: `normalized:${pngDataUrl('aaaa')}`,
         mediaType: 'normalized/image/png',
         source: 'shot.png',
+        imageId: 'saved.png',
       },
     ])
   })
 
   it('drain returns staged images and empties the turn', async () => {
     await stageImage({
+      projectSlug: 'proj',
       chatId: 'chat-1',
       turnId: 'turn-1',
       image: {
@@ -80,6 +88,7 @@ describe('image-stage registry', () => {
       },
     })
     await stageImage({
+      projectSlug: 'proj',
       chatId: 'chat-1',
       turnId: 'turn-1',
       image: {
@@ -96,6 +105,7 @@ describe('image-stage registry', () => {
 
   it('clear empties the turn without returning images', async () => {
     await stageImage({
+      projectSlug: 'proj',
       chatId: 'chat-1',
       turnId: 'turn-1',
       image: {
@@ -111,6 +121,7 @@ describe('image-stage registry', () => {
 
   it('keys isolate chat and turn pairs', async () => {
     await stageImage({
+      projectSlug: 'proj',
       chatId: 'chat-1',
       turnId: 'turn-1',
       image: {
@@ -120,6 +131,7 @@ describe('image-stage registry', () => {
       },
     })
     await stageImage({
+      projectSlug: 'proj',
       chatId: 'chat-1',
       turnId: 'turn-2',
       image: {
@@ -129,6 +141,7 @@ describe('image-stage registry', () => {
       },
     })
     await stageImage({
+      projectSlug: 'proj',
       chatId: 'chat-2',
       turnId: 'turn-1',
       image: {
@@ -143,6 +156,7 @@ describe('image-stage registry', () => {
         dataUrl: `normalized:${pngDataUrl('aaaa')}`,
         mediaType: 'normalized/image/png',
         source: 'a.png',
+        imageId: 'saved.png',
       },
     ])
     expect(drainStagedImages({ chatId: 'chat-1', turnId: 'turn-2' })).toEqual([
@@ -150,6 +164,7 @@ describe('image-stage registry', () => {
         dataUrl: `normalized:${pngDataUrl('bbbb')}`,
         mediaType: 'normalized/image/png',
         source: 'b.png',
+        imageId: 'saved.png',
       },
     ])
     expect(drainStagedImages({ chatId: 'chat-2', turnId: 'turn-1' })).toEqual([
@@ -157,7 +172,54 @@ describe('image-stage registry', () => {
         dataUrl: `normalized:${pngDataUrl('cccc')}`,
         mediaType: 'normalized/image/png',
         source: 'c.png',
+        imageId: 'saved.png',
       },
     ])
+  })
+})
+
+describe('image-stage store peek', () => {
+  beforeEach(() => {
+    resetImageStageForTests()
+  })
+
+  it('filters a turn by tool call without draining it', async () => {
+    await stageImage({
+      projectSlug: 'proj',
+      chatId: 'chat-1',
+      turnId: 'turn-1',
+      image: {
+        dataUrl: pngDataUrl('aaaa'),
+        mediaType: 'image/png',
+        source: 'a.png',
+        toolCallId: 'call-1',
+      },
+    })
+    await stageImage({
+      projectSlug: 'proj',
+      chatId: 'chat-1',
+      turnId: 'turn-1',
+      image: {
+        dataUrl: pngDataUrl('bbbb'),
+        mediaType: 'image/png',
+        source: 'b.png',
+        toolCallId: 'call-2',
+      },
+    })
+
+    const first = peekStagedToolImages({
+      chatId: 'chat-1',
+      turnId: 'turn-1',
+      toolCallId: 'call-1',
+    })
+    expect(first.map((image) => image.source)).toEqual(['a.png'])
+    expect(
+      peekStagedToolImages({
+        chatId: 'chat-1',
+        turnId: 'turn-1',
+        toolCallId: 'call-missing',
+      }),
+    ).toEqual([])
+    expect(drainStagedImages({ chatId: 'chat-1', turnId: 'turn-1' })).toHaveLength(2)
   })
 })

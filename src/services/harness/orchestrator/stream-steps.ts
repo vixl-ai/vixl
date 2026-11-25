@@ -1,6 +1,8 @@
 import type { HarnessEvent } from '@/types/harness/harness-event'
 import type { HarnessWorkspace } from '@/types/harness/harness-workspace'
+import type { ToolRunImage } from '@/types/harness/tool-run-image'
 import deriveToolArtifact from '@/services/harness/derive-tool-artifact'
+import { peekStagedToolImages } from '@/services/harness/image-stage'
 import parseTodoUpdate from '@/services/harness/parse-todo-update'
 import { withTerminalOutputDescription } from '@/services/harness/shell/with-terminal-output-description'
 import truncateToolResult from '@/utils/truncate-tool-result'
@@ -16,12 +18,24 @@ import {
 type StepControllerOptions = {
   workspace: HarnessWorkspace
   chatId: string
+  turnId: string
   onEvent: (event: HarnessEvent) => void
 }
 
 export default (options: StepControllerOptions) => {
-  const { workspace, chatId, onEvent } = options
+  const { workspace, chatId, turnId, onEvent } = options
   const persistSlug = (): string => workspace.projectSlug
+
+  // Refs only, and only for images that were actually written to disk.
+  const imagesForTool = (toolCallId: string): ToolRunImage[] | undefined => {
+    const staged = peekStagedToolImages({ chatId, turnId, toolCallId })
+    const images = staged.flatMap((image) =>
+      image.imageId
+        ? [{ id: image.imageId, mediaType: image.mediaType, source: image.source }]
+        : [],
+    )
+    return images.length > 0 ? images : undefined
+  }
 
   let trailingText = ''
   let assistantReasoning = ''
@@ -139,6 +153,7 @@ export default (options: StepControllerOptions) => {
     const diffs = isError
       ? undefined
       : (takeToolDiff(toolCallId) ?? deriveToolDiffs(truncated))
+    const images = imagesForTool(toolCallId)
     onEvent({
       type: 'tool-result',
       toolCallId,
@@ -146,6 +161,7 @@ export default (options: StepControllerOptions) => {
       isError,
       ...(artifact ? { artifact } : {}),
       ...(diffs ? { diffs } : {}),
+      ...(images ? { images } : {}),
     })
     await persistToolRun(
       persistSlug(),
@@ -158,6 +174,7 @@ export default (options: StepControllerOptions) => {
       truncated,
       artifact,
       diffs,
+      images,
     )
     if (!isError) {
       const todos = parseTodoUpdate(name, truncated)

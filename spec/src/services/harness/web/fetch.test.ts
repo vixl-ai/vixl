@@ -210,6 +210,7 @@ describe('web_fetch tool', () => {
       dataUrl: 'data:image/png;base64,aaaa',
       mediaType: 'image/png',
       source: 'https://github.com/user-attachments/assets/shot.png',
+      toolCallId: 'call-1',
     })
     expect(result).toEqual({
       status: 200,
