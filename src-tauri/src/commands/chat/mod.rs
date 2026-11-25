@@ -3,6 +3,7 @@ mod copy_active_plan;
 mod create;
 mod delete;
 mod fork;
+mod images;
 mod import;
 mod list;
 mod meta;
@@ -31,6 +32,7 @@ pub use copy_active_plan::{
 pub use create::create_chat;
 pub use delete::delete_chat;
 pub use fork::fork_chat;
+pub use images::{read_chat_image, save_chat_image};
 pub use import::import_jsonl_if_needed;
 pub use list::list_chats;
 pub use move_chat_to_workspace::move_chat_to_workspace;
