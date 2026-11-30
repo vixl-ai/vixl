@@ -128,7 +128,7 @@ watch(rightSidebarOpen, (open) => {
     >
       <RightSidebarProvider
         v-model:open="rightSidebarOpen"
-        class="h-svh min-w-0 flex-1 overflow-hidden"
+        class="h-full min-w-0 flex-1 overflow-hidden"
       >
         <TitleBar />
         <ResizablePanelGroup direction="horizontal" class="min-h-0 min-w-0 flex-1 overflow-hidden">

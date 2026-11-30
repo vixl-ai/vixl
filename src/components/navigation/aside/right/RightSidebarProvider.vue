@@ -34,7 +34,7 @@ provideRightSidebarContext({
 <template>
   <div
     data-slot="right-sidebar-wrapper"
-    :class="cn('group/right-sidebar-wrapper flex min-h-svh w-full', props.class)"
+    :class="cn('group/right-sidebar-wrapper flex h-full min-h-0 w-full overflow-hidden', props.class)"
   >
     <slot />
   </div>

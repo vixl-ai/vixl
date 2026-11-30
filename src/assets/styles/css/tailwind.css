@@ -151,11 +151,15 @@
   }
 
   html {
-    @apply font-sans;
+    @apply font-sans h-full overflow-hidden overscroll-none;
   }
 
   body {
-    @apply bg-background text-foreground font-sans text-[13px] antialiased tracking-[0.01em];
+    @apply bg-background text-foreground font-sans text-[13px] antialiased tracking-[0.01em] h-full overflow-hidden overscroll-none;
+  }
+
+  #app {
+    @apply h-full overflow-hidden overscroll-none;
   }
 }
 
