@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import ChatArtifactLink from '@/components/chat/ChatArtifactLink.vue'
 import { HOME_WORKSPACE_ID } from '@/constants/home-chat'
 import type { ChatArtifact } from '@/types/chat/chat-artifact'
+import { fsStat } from '@/services/vixl/vixl-tauri'
 import openAtLine from '@/utils/open-at-line'
 
 const routeState = vi.hoisted(() => ({
@@ -55,7 +56,12 @@ vi.mock('@/composables/use-fleet-registry', () => ({
 vi.mock('@/composables/use-workbench-store', () => ({
   default: () => ({
     openPlan,
+    getProject: (id: string) => fleetState.projects.value.find((project) => project.id === id),
   }),
+}))
+
+vi.mock('@/services/vixl/vixl-tauri', () => ({
+  fsStat: vi.fn<typeof fsStat>(),
 }))
 
 vi.mock('@/utils/open-at-line', () => ({
@@ -220,6 +226,32 @@ describe('ChatArtifactLink group chat', () => {
 
     expect(openAtLine).toHaveBeenCalledWith('proj-api', 'src/a.ts', undefined)
     expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('checks a citation against its own member before opening the cited line', async () => {
+    vi.mocked(fsStat).mockResolvedValueOnce({ exists: true, kind: 'file', size: 1024, path: 'src/a.ts' })
+    wrapper = mount(ChatArtifactLink, {
+      props: { workspaceCitation: true, artifact: { kind: 'file', path: 'web/src/a.ts', startLine: 12 } },
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    expect(fsStat).toHaveBeenCalledWith('/tmp/web', 'src/a.ts')
+    expect(openAtLine).toHaveBeenCalledWith('proj-web', 'src/a.ts', 12)
+  })
+
+  it('does not open the editor when the workspace rejects a cited file', async () => {
+    vi.mocked(fsStat).mockRejectedValueOnce(new Error('Path escapes project root'))
+    wrapper = mount(ChatArtifactLink, {
+      props: { workspaceCitation: true, artifact: { kind: 'file', path: 'web/src/a.ts' } },
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    expect(openAtLine).not.toHaveBeenCalled()
+    expect(toastError).toHaveBeenCalledWith('Failed to open cited file', {
+      description: 'Path escapes project root',
+    })
   })
 
   it('keeps prefix parsing when one group member is missing and toasts for that slug', async () => {

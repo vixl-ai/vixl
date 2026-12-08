@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue'
 import type { PreprocessSteps } from '@markmend/core'
-import { Markdown, type PreviewerConfig } from 'vue-stream-markdown'
+import { Markdown, type NodeRenderers, type PreviewerConfig } from 'vue-stream-markdown'
 import 'vue-stream-markdown/index.css'
 import { cn } from '@/lib/utils'
 import safeFixEmphasis from '@/utils/markdown/safe-fix-emphasis'
@@ -10,6 +10,7 @@ import { splitPlanBodySegments } from '@/utils/plans'
 interface Props {
   content: string
   streaming?: boolean
+  nodeRenderers?: NodeRenderers
   class?: HTMLAttributes['class']
 }
 
@@ -39,6 +40,7 @@ const markdownMode = computed(() => (props.streaming ? 'streaming' : 'static'))
         :mode="markdownMode"
         :enable-animate="streaming"
         :previewers="mermaidPreviewers"
+        :node-renderers="nodeRenderers"
         :preprocess-steps="preprocessSteps"
       />
       <PlanMermaid

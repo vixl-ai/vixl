@@ -24,6 +24,9 @@ import formatToolGroupHeader from '@/utils/format-tool-group-header'
 import resolveSpawnSubagent from '@/utils/resolve-spawn-subagent'
 import segmentStepTools from '@/utils/segment-step-tools'
 import { chatTurnOpenKeys } from '@/composables/use-chat-turn-open-state'
+import ChatMarkdownLink from './chat-markdown-link'
+
+const nodeRenderers = { link: ChatMarkdownLink }
 
 const props = defineProps<{
   turn: AgentTurn
@@ -127,6 +130,7 @@ const resolveSubagent = (run: ToolRun): SubagentTimelineItem =>
       >
         <AiElementsMessageMessageResponse
           :content="step.text"
+          :node-renderers="nodeRenderers"
           :streaming="isStepStreaming(index) && step.tools.length === 0"
           class="chat-markdown text-sm"
         />
@@ -171,6 +175,7 @@ const resolveSubagent = (run: ToolRun): SubagentTimelineItem =>
     >
       <AiElementsMessageMessageResponse
         :content="turn.text"
+        :node-renderers="nodeRenderers"
         :streaming="isStreaming"
         class="chat-markdown text-sm"
       />

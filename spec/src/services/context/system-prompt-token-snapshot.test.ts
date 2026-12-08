@@ -14,6 +14,7 @@ import type { VixlChatMode } from '@/types/vixl/vixl-settings'
 const TOOLS_HINT = 'Tools are function calls, not repo code.'
 
 const MODES: VixlChatMode[] = ['ask', 'plan', 'agent', 'orchestrator']
+const FILE_CITATION_BUDGET = 42
 
 /**
  * Empty-project (standalone, no rules, no MCP) ceilings after slim prompts
@@ -111,10 +112,10 @@ describe('system prompt token snapshot (empty project)', () => {
       expect(snapshot.parts.subagents).toBe('')
       expect(snapshot.parts.mentions).toBe('')
       expect(snapshot.tools).toBeLessThan(20)
-      expect(snapshot.base).toBeLessThan(BASE_CEILINGS[mode])
+      expect(snapshot.base).toBeLessThan(BASE_CEILINGS[mode] + FILE_CITATION_BUDGET)
       expect(snapshot.skills).toBeLessThan(SKILLS_CEILINGS[mode])
       expect(snapshot.toolDefs).toBeLessThan(TOOL_DEF_CEILINGS[mode])
-      expect(snapshot.total).toBeLessThan(TOTAL_CEILINGS[mode])
+      expect(snapshot.total).toBeLessThan(TOTAL_CEILINGS[mode] + FILE_CITATION_BUDGET)
     },
   )
 
