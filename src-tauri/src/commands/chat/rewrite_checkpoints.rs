@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::Path;
 
-use crate::commands::file_checkpoint::{content_path, path_hash, read_manifest, write_manifest};
+use crate::commands::file_checkpoint::{
+    content_path, manifest_lock, path_hash, read_manifest, write_manifest,
+};
 
 pub(crate) fn relocate_checkpoint_path(old_root: &str, new_root: &str, stored: &str) -> String {
     let stored_path = Path::new(stored);
@@ -61,6 +63,8 @@ fn strip_prefix_relative(path: &Path, prefix: &Path) -> Option<String> {
 }
 
 fn rewrite_manifest_dir(dir: &Path, old_root: &str, new_root: &str) -> Result<(), String> {
+    // Serialize with concurrent baseline captures on the same manifest dir.
+    let _lock = manifest_lock(dir);
     let mut entries = read_manifest(dir)?;
     let mut changed = false;
     for entry in &mut entries {

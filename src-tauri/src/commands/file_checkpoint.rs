@@ -1,5 +1,8 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -82,8 +85,38 @@ fn manifest_path(dir: &Path) -> PathBuf {
     dir.join("manifest.json")
 }
 
+/// Serializes read-modify-write of a checkpoint manifest. Parallel tool calls
+/// capture baselines at the same time; without this lock, concurrent
+/// truncate-and-write sequences can interleave and corrupt manifest.json.
+/// Locks are keyed per manifest directory (one per user-message checkpoint
+/// dir), so captures in different turns never block each other. Each lock is
+/// a few dozen bytes and lives for the process, which is a fair trade for a
+/// guard that can be returned as `'static`.
+pub(crate) fn manifest_lock(dir: &Path) -> MutexGuard<'static, ()> {
+    static REGISTRY: OnceLock<Mutex<HashMap<PathBuf, &'static Mutex<()>>>> = OnceLock::new();
+    let registry = REGISTRY.get_or_init(|| Mutex::new(HashMap::new()));
+    let lock = {
+        let mut map = registry.lock().unwrap_or_else(|error| error.into_inner());
+        *map.entry(dir.to_path_buf())
+            .or_insert_with(|| Box::leak(Box::new(Mutex::new(()))))
+    };
+    lock.lock().unwrap_or_else(|error| error.into_inner())
+}
+
 pub(crate) fn content_path(dir: &Path, hash: &str) -> PathBuf {
     dir.join(format!("{hash}.bin"))
+}
+
+fn now_nanos() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0)
+}
+
+fn quarantine_corrupt_manifest(path: &Path) {
+    let target = path.with_file_name(format!("manifest.json.corrupt-{}", now_nanos()));
+    let _ = fs::rename(path, target);
 }
 
 pub(crate) fn read_manifest(dir: &Path) -> Result<Vec<FileCheckpointBaseline>, String> {
@@ -92,13 +125,38 @@ pub(crate) fn read_manifest(dir: &Path) -> Result<Vec<FileCheckpointBaseline>, S
         return Ok(Vec::new());
     }
     let raw = fs::read_to_string(&path).map_err(|error| error.to_string())?;
-    serde_json::from_str(&raw).map_err(|error| error.to_string())
+    match serde_json::from_str(&raw) {
+        Ok(entries) => Ok(entries),
+        Err(error) => {
+            // A manifest corrupted by an older racing writer would otherwise
+            // fail every subsequent capture for the rest of the turn. Quarantine
+            // the bad file and start a fresh manifest instead.
+            quarantine_corrupt_manifest(&path);
+            log::error!(
+                "Quarantined corrupt checkpoint manifest {}: {error}",
+                path.display()
+            );
+            Ok(Vec::new())
+        }
+    }
 }
 
 pub(crate) fn write_manifest(dir: &Path, entries: &[FileCheckpointBaseline]) -> Result<(), String> {
     let path = manifest_path(dir);
     let raw = serde_json::to_string_pretty(entries).map_err(|error| error.to_string())?;
-    fs::write(path, raw).map_err(|error| error.to_string())
+    // Write to a temp file and rename so readers never observe a partial
+    // manifest. rename is atomic within the same directory.
+    let temp = dir.join(format!(
+        "manifest.json.{}.{}.tmp",
+        std::process::id(),
+        now_nanos()
+    ));
+    fs::write(&temp, raw).map_err(|error| error.to_string())?;
+    if let Err(error) = fs::rename(&temp, &path) {
+        let _ = fs::remove_file(&temp);
+        return Err(error.to_string());
+    }
+    Ok(())
 }
 
 fn find_entry<'a>(
@@ -292,6 +350,9 @@ fn capture_into(
         return Err("Project root is required to capture file checkpoints".to_string());
     }
     refuse_ssh_local_fallback(project_root)?;
+    // Held across the whole read-modify-write, including the directory
+    // expansion below (capture_directory never re-locks).
+    let _lock = manifest_lock(dir);
 
     let _root = canonical_project_root(project_root)?;
     let absolute = resolve_workspace_path(project_root, path)?;
@@ -347,6 +408,7 @@ fn capture_provided(
     existed: bool,
 ) -> Result<FileCheckpointCaptureResult, String> {
     let stored_path = manifest_key(path, key);
+    let _lock = manifest_lock(dir);
     let mut entries = read_manifest(dir)?;
     if let Some(existing) = find_entry(&entries, &stored_path) {
         return Ok(FileCheckpointCaptureResult {
@@ -655,6 +717,99 @@ mod tests {
         ))
         .expect("bytes");
         assert_eq!(bytes, b"hello");
+    }
+
+    #[test]
+    fn corrupt_manifest_is_quarantined_and_capture_recovers() {
+        let checkpoints = tempfile::TempDir::new().expect("checkpoints");
+        fs::write(
+            checkpoints.path().join("manifest.json"),
+            b"[{\"path\": \"src/a.ts\"}]\n[{\"path\": \"src/b.ts\"}]",
+        )
+        .expect("write corrupt manifest");
+
+        let result = capture_provided(
+            checkpoints.path(),
+            "src/c.ts",
+            None,
+            None,
+            Some("hello"),
+            false,
+        )
+        .expect("capture recovers from corrupt manifest");
+        assert_eq!(result.captured.len(), 1);
+
+        let entries = read_manifest(checkpoints.path()).expect("fresh manifest");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path, "src/c.ts");
+
+        let quarantined = fs::read_dir(checkpoints.path())
+            .expect("read dir")
+            .filter_map(|entry| entry.ok())
+            .any(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("manifest.json.corrupt-")
+            });
+        assert!(
+            quarantined,
+            "corrupt manifest should be quarantined, not deleted"
+        );
+    }
+
+    #[test]
+    fn concurrent_captures_keep_manifest_consistent() {
+        let checkpoints = tempfile::TempDir::new().expect("checkpoints");
+        let dir = checkpoints.path().to_path_buf();
+        let handles: Vec<_> = (0..8)
+            .map(|index| {
+                let dir = dir.clone();
+                std::thread::spawn(move || {
+                    capture_provided(
+                        &dir,
+                        &format!("src/file-{index}.ts"),
+                        None,
+                        None,
+                        Some("hello"),
+                        false,
+                    )
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().expect("thread").expect("capture");
+        }
+
+        // Without the per-dir lock, interleaved writers can leave a valid
+        // array followed by trailing bytes, which fails to parse.
+        let entries = read_manifest(checkpoints.path()).expect("consistent manifest");
+        assert_eq!(entries.len(), 8);
+    }
+
+    #[test]
+    fn write_manifest_leaves_no_temp_files() {
+        let checkpoints = tempfile::TempDir::new().expect("checkpoints");
+        capture_provided(
+            checkpoints.path(),
+            "src/a.ts",
+            None,
+            None,
+            Some("hello"),
+            false,
+        )
+        .expect("capture");
+
+        let leftovers: Vec<String> = fs::read_dir(checkpoints.path())
+            .expect("read dir")
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(".tmp"))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "temp files left behind: {leftovers:?}"
+        );
     }
 
     #[test]
