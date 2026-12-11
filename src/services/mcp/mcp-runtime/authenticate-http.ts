@@ -18,7 +18,10 @@ import {
 import {
   applyOAuthCallback,
   getLastOAuthChallenge,
+  readClientMetadataDocumentSupported,
   unionScopes,
+  CLIENT_METADATA_REDIRECT_PORT,
+  CLIENT_METADATA_URL,
 } from '@/services/mcp/oauth'
 import { isAllowedMcpUrl } from '@/services/mcp/is-allowed-mcp-url'
 import {
@@ -99,13 +102,12 @@ export const runAuthenticateHttp = async (
   }
 
   const flowId = connectionKey(scopeKey, serverId)
-  const loopback = await beginOAuthLoopback(
-    flowId,
-    resolvedConfig.oauth?.callbackPort,
-  )
+  // Resolved after the loopback binds. The port depends on whether the
+  // authorization server supports Client ID Metadata Documents.
+  let redirectUrl = ''
+  let clientMetadataUrl: string | undefined
   const abort = new AbortController()
-  oauthAbortControllers.set(flowId, abort)
-  const callbackPromise = waitForOAuthCallback(abort.signal, flowId)
+  let callbackPromise: ReturnType<typeof waitForOAuthCallback> | undefined
 
   let result: McpServerState | undefined
   let failure: unknown
@@ -114,13 +116,14 @@ export const runAuthenticateHttp = async (
     const provider = createTokenProvider(
       serverId,
       resolvedConfig,
-      loopback.redirectUrl,
+      () => redirectUrl,
       async (url: string, allowedOrigin: string) => {
         await openExternalUrl(url, allowedOrigin)
       },
       options?.confirmAuthorizationServerOrigin,
       true,
       clientSecret,
+      () => clientMetadataUrl,
     )
 
     const challenge =
@@ -135,6 +138,28 @@ export const runAuthenticateHttp = async (
       undefined
     const resourceMetadataUrl =
       options?.resourceMetadataUrl ?? challenge?.resourceMetadataUrl
+
+    // The published metadata document lists one fixed redirect URI, so
+    // this flag decides the loopback port before the listener binds.
+    const usesClientMetadataDocument = await readClientMetadataDocumentSupported({
+      serverUrl: resolvedConfig.url,
+      oauth: resolvedConfig.oauth,
+      resourceMetadataUrl,
+      validateAuthorizationServerUrl: provider.validateAuthorizationServerURL,
+    })
+    const loopback = await beginOAuthLoopback(
+      flowId,
+      usesClientMetadataDocument
+        ? CLIENT_METADATA_REDIRECT_PORT
+        : resolvedConfig.oauth?.callbackPort,
+    )
+    redirectUrl = loopback.redirectUrl
+    if (usesClientMetadataDocument) {
+      clientMetadataUrl = CLIENT_METADATA_URL
+    }
+    oauthAbortControllers.set(flowId, abort)
+    callbackPromise = waitForOAuthCallback(abort.signal, flowId)
+
     if (scope) {
       setHttpLastRequestedScope(serverId, scope, scopeKey)
     }
@@ -178,11 +203,13 @@ export const runAuthenticateHttp = async (
     result = await startHttp(serverId, resolvedConfig, options, provider)
   } catch (error) {
     abort.abort()
-    try {
-      await callbackPromise
-    } catch (callbackError) {
-      if (!isOAuthCallbackAborted(callbackError)) {
-        failure = callbackError
+    if (callbackPromise) {
+      try {
+        await callbackPromise
+      } catch (callbackError) {
+        if (!isOAuthCallbackAborted(callbackError)) {
+          failure = callbackError
+        }
       }
     }
     if (failure === undefined) {

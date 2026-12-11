@@ -97,6 +97,14 @@ Bearer token example:
 | `authServerMetadataUrl` | string | Optional. Must be a valid URL. |
 | `allowedAuthorizationServers` | string[] | Optional. Each value must be a valid URL. |
 
+### Client ID Metadata Documents
+
+When an authorization server advertises `client_id_metadata_document_supported`, Vixl identifies itself with its published metadata document (`https://vixl.app/oauth/client-metadata.json`) instead of registering through dynamic client registration. The server fetches that document and reads the client name and allowed redirect URI from it.
+
+This path uses a fixed local callback port (`53682`) because the document lists one redirect URI. `callbackPort` and `clientId` do not apply on this path; a configured `clientId` still takes precedence and forces a pre-registered client.
+
+On Clerk, pre-register the Client ID URL `https://vixl.app/oauth/client-metadata.json` under OAuth applications, Applications, before you set Client admission to a pre-registered policy.
+
 Tokens and client secrets stay in the keychain (`vixl:mcp:<serverId>:oauth:tokens` and related keys). See [Providers](/customize/providers) for how the vault works.
 
 ## Templates and inputs

@@ -1,7 +1,11 @@
 import { listen } from '@tauri-apps/api/event'
 import type { OAuthClientProvider } from '@ai-sdk/mcp'
 import type { McpHttpServer } from '@/types/vixl/mcp-config'
-import { createVixlOAuthProvider } from '@/services/mcp/vixl-oauth-provider'
+import {
+  createVixlOAuthProvider,
+  type LazyClientMetadataUrl,
+  type LazyRedirectUrl,
+} from '@/services/mcp/vixl-oauth-provider'
 import {
   OAUTH_CALLBACK_TIMEOUT_MS,
   type OAuthCallbackPayload,
@@ -10,11 +14,12 @@ import {
 export const createTokenProvider = (
   serverId: string,
   config: McpHttpServer,
-  redirectUrl: string,
+  redirectUrl: LazyRedirectUrl,
   openUrl: (url: string, allowedOrigin: string) => Promise<void>,
   confirmAuthorizationServerOrigin?: (origin: string) => Promise<boolean>,
   allowDynamicRegistration = true,
   clientSecret?: string,
+  clientMetadataUrl?: LazyClientMetadataUrl,
 ): OAuthClientProvider =>
   createVixlOAuthProvider({
     serverId,
@@ -27,6 +32,7 @@ export const createTokenProvider = (
     openUrl,
     confirmAuthorizationServerOrigin,
     allowDynamicRegistration,
+    clientMetadataUrl,
   })
 
 export const waitForOAuthCallback = async (
@@ -90,13 +96,9 @@ export const waitForOAuthCallback = async (
           return
         }
         const hasState =
-          typeof event.payload.state === 'string' &&
-          event.payload.state.length > 0
-        const hasError =
-          typeof event.payload.error === 'string' &&
-          event.payload.error.length > 0
-        const hasIss =
-          typeof event.payload.iss === 'string' && event.payload.iss.length > 0
+          typeof event.payload.state === 'string' && event.payload.state.length > 0
+        const hasError = typeof event.payload.error === 'string' && event.payload.error.length > 0
+        const hasIss = typeof event.payload.iss === 'string' && event.payload.iss.length > 0
         if (!hasState && !hasError && !hasIss) {
           settle('reject', new Error('OAuth callback missing state'))
           return

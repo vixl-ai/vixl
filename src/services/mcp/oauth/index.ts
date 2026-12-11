@@ -17,4 +17,11 @@ export {
 export { default as isDcrMissingClientError } from './is-dcr-missing-client'
 export { default as loadStaticOAuthClient } from './load-static-client'
 export { default as saveStaticOAuthClient } from './save-static-client'
+export { default as readClientMetadataDocumentSupported } from './read-client-metadata-document-supported'
+export {
+  CLIENT_METADATA_REDIRECT_PORT,
+  CLIENT_METADATA_REDIRECT_URL,
+  CLIENT_METADATA_URL,
+  clientMetadataDocument,
+} from './client-metadata-document'
 

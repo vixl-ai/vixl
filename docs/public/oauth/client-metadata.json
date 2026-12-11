@@ -1,0 +1,9 @@
+{
+  "client_id": "https://vixl.app/oauth/client-metadata.json",
+  "client_name": "Vixl",
+  "client_uri": "https://vixl.app",
+  "redirect_uris": ["http://127.0.0.1:53682/callback"],
+  "token_endpoint_auth_method": "none",
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"]
+}

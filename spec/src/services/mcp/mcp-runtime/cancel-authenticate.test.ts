@@ -66,6 +66,11 @@ vi.mock('@/services/mcp/oauth', () => ({
   getLastOAuthChallenge: vi.fn<(...args: unknown[]) => undefined>(() => undefined),
   unionScopes: (previous?: string, challenge?: string) =>
     [previous, challenge].filter((value) => value && value.length > 0).join(' '),
+  readClientMetadataDocumentSupported: vi.fn<(...args: unknown[]) => Promise<boolean>>(
+    async () => false,
+  ),
+  CLIENT_METADATA_REDIRECT_PORT: 53682,
+  CLIENT_METADATA_URL: 'https://vixl.app/oauth/client-metadata.json',
 }))
 
 vi.mock('@/services/mcp/mcp-runtime/lifecycle', () => ({

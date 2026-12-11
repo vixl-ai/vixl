@@ -25,6 +25,10 @@ import {
 } from '@/services/mcp/oauth'
 import { deleteSecret, getSecret, setSecret } from '@/services/vixl/vixl-tauri'
 
+export type LazyRedirectUrl = string | (() => string)
+
+export type LazyClientMetadataUrl = string | (() => string | undefined)
+
 type CreateVixlOAuthProviderArgs = {
   serverId: string
   serverUrl: string
@@ -32,10 +36,25 @@ type CreateVixlOAuthProviderArgs = {
   clientSecret?: string
   scopes?: string[]
   allowedAuthorizationServers?: string[]
-  redirectUrl: string
+  /** Read lazily: the loopback port is chosen after the provider exists. */
+  redirectUrl: LazyRedirectUrl
   openUrl: (url: string, allowedOrigin: string) => void | Promise<void>
   confirmAuthorizationServerOrigin?: (origin: string) => Promise<boolean>
   allowDynamicRegistration?: boolean
+  /** When set, the metadata URL is used as the client id (no registration). */
+  clientMetadataUrl?: LazyClientMetadataUrl
+}
+
+const resolveRedirectUrl = (value: LazyRedirectUrl): string =>
+  typeof value === 'function' ? value() : value
+
+export const resolveClientMetadataUrl = (
+  value: LazyClientMetadataUrl | undefined,
+): string | undefined => {
+  if (value === undefined) {
+    return undefined
+  }
+  return typeof value === 'function' ? value() : value
 }
 
 const randomHex = (bytes: number): string => {
@@ -63,9 +82,9 @@ export const createVixlOAuthProvider = (
     openUrl,
     confirmAuthorizationServerOrigin,
     allowDynamicRegistration = true,
+    clientMetadataUrl,
   } = args
   const resolvedClientSecret = clientSecret?.trim()
-
   const storedIssuer = async (): Promise<string | undefined> => {
     const stored = parseJson<StoredOAuthAsInfo>(
       await getSecret(mcpOAuthAsInfoKey(serverId)),
@@ -82,11 +101,11 @@ export const createVixlOAuthProvider = (
 
   const provider: OAuthClientProvider = {
     get redirectUrl() {
-      return redirectUrl
+      return resolveRedirectUrl(redirectUrl)
     },
 
     get clientMetadata() {
-      const metadata = nativeClientMetadata(redirectUrl)
+      const metadata = nativeClientMetadata(resolveRedirectUrl(redirectUrl))
       const scope =
         scopes && scopes.length > 0
           ? scopes.filter((item) => item.length > 0).join(' ')
@@ -123,14 +142,12 @@ export const createVixlOAuthProvider = (
     },
 
     clientInformation: async (): Promise<OAuthClientInformation | undefined> => {
+      const redirect = resolveRedirectUrl(redirectUrl)
       const stored = parseJson<StoredOAuthDcrClient>(
         await getSecret(mcpOAuthClientKey(serverId)),
       )
       if (stored) {
-        if (
-          allowDynamicRegistration &&
-          !clientAllowsRedirect(stored, redirectUrl)
-        ) {
+        if (allowDynamicRegistration && !clientAllowsRedirect(stored, redirect)) {
           await deleteSecret(mcpOAuthTokensKey(serverId))
           await deleteSecret(mcpOAuthClientKey(serverId))
           await deleteSecret(mcpOAuthStateKey(serverId))
@@ -155,6 +172,12 @@ export const createVixlOAuthProvider = (
           ...(secret ? { client_secret: secret } : {}),
         }
       }
+      // Client ID Metadata Document: the metadata URL is the client id, so
+      // no dynamic registration happens. CIMD clients are always public.
+      const metadataUrl = resolveClientMetadataUrl(clientMetadataUrl)
+      if (metadataUrl) {
+        return { client_id: metadataUrl }
+      }
       return undefined
     },
 
@@ -164,14 +187,15 @@ export const createVixlOAuthProvider = (
             clientInformation: OAuthClientInformation,
           ): Promise<void> => {
             const incoming = clientInformation as StoredOAuthDcrClient
+            const redirect = resolveRedirectUrl(redirectUrl)
             const existingUris = Array.isArray(incoming.redirect_uris)
               ? incoming.redirect_uris.filter(
                   (uri): uri is string => typeof uri === 'string',
                 )
               : []
-            const redirectUris = existingUris.includes(redirectUrl)
+            const redirectUris = existingUris.includes(redirect)
               ? existingUris
-              : [...existingUris, redirectUrl]
+              : [...existingUris, redirect]
             const stored: StoredOAuthDcrClient = {
               ...withIssuer(clientInformation, await storedIssuer()),
               redirect_uris: redirectUris,
@@ -207,8 +231,7 @@ export const createVixlOAuthProvider = (
             existing?.issuer ??
             authorizationServerInformation.authorizationServerUrl,
           authorization_response_iss_parameter_supported:
-            issSupported ??
-            existing?.authorization_response_iss_parameter_supported,
+            issSupported ?? existing?.authorization_response_iss_parameter_supported,
         }),
       )
     },
