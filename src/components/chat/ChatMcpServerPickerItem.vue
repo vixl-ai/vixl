@@ -18,7 +18,10 @@ import {
 } from '@/components/shadcn/ui/tooltip'
 import McpServerIcon from '@/components/mcp/ServerIcon.vue'
 import { isMcpServerEnabled } from '@/schemas/mcp-config'
-import { canShowMcpOAuthLoginControl } from '@/types/vixl/mcp-config'
+import {
+  canShowMcpOAuthLoginControl,
+  isMcpAuthRequiredInputsError,
+} from '@/types/vixl/mcp-config'
 import type { EffectiveMcpServer } from '@/services/mcp/merge-mcp-config'
 import connectionKey from '@/services/mcp/connection-key'
 
@@ -81,11 +84,16 @@ const statusLabel = computed((): string => {
 })
 
 const statusTooltip = computed((): string => {
-  if (serverStatus.value === 'error') {
-    const error = serverStates.value[stateKey.value]?.error
-    if (error) {
-      return error
-    }
+  const error = serverError.value
+  if (serverStatus.value === 'error' && error) {
+    return error
+  }
+  if (
+    serverStatus.value === 'auth_required' &&
+    error &&
+    !isMcpAuthRequiredInputsError(error)
+  ) {
+    return `${statusLabel.value}: ${error}`
   }
   return statusLabel.value
 })

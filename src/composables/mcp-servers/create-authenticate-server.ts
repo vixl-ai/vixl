@@ -48,6 +48,11 @@ const createAuthenticateServer = (
         }),
       )
       patchServerState(serverId, state, extras?.scopeKey)
+      // The runtime returns auth_required without throwing when the flow
+      // ends without a session. Only a connected state is a real sign-in.
+      if (state.status !== 'connected') {
+        throw new Error(state.error ?? 'Authentication did not complete')
+      }
       resolveMcpAuthForServer(serverId, { action: 'authenticated' }, extras?.scopeKey)
       toast.success(`${serverId} authenticated`)
     } catch (error) {
