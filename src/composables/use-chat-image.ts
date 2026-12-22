@@ -1,73 +1,75 @@
-import { computed, onMounted, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import useChatStore from '@/composables/use-chat-store'
-import { readChatImage } from '@/services/chat/images'
+import { chatImageOwnerKey, readChatImage } from '@/services/chat/images'
 
-/**
- * Data URLs keyed `projectSlug/chatId/imageId`, so repeated renders of the same
- * thumbnail, scrolling remounts, and reopening the chat reuse one disk read.
- */
 const dataUrlCache = new Map<string, string>()
 
-/** Load one tool-run image from the chat directory as a data URL. */
-export default (args: { id: string }) => {
-  const chatStore = useChatStore()
-
+export default ({ id }: { id: string }) => {
+  // Capture the rendered session once. Its metadata may arrive after mount.
+  const currentOwner = inject(chatImageOwnerKey)
+  const owner = currentOwner?.()
   const dataUrl = ref<string | null>(null)
   const pending = ref(false)
   const error = ref<string | null>(null)
+  let generation = 0
 
-  const projectSlug = computed(() => chatStore.meta.value?.projectSlug ?? '')
-  const chatId = computed(() => chatStore.meta.value?.id ?? '')
-  const cacheKey = computed(() => `${projectSlug.value}/${chatId.value}/${args.id}`)
+  const cacheKey = computed(() => {
+    const meta = owner?.value
+    return meta?.projectSlug && meta.id ? `${meta.projectSlug}/${meta.id}/${id}` : null
+  })
 
   const load = async (): Promise<void> => {
-    const slug = projectSlug.value
-    const activeChatId = chatId.value
-    if (!slug || !activeChatId) {
+    const request = ++generation
+    const key = cacheKey.value
+    const meta = owner?.value
+    dataUrl.value = null
+    error.value = null
+    pending.value = false
+    if (!key || !meta || currentOwner?.() !== owner) {
       return
     }
 
-    const cached = dataUrlCache.get(cacheKey.value)
+    const cached = dataUrlCache.get(key)
     if (cached) {
       dataUrl.value = cached
-      error.value = null
       return
     }
 
+    const isCurrent = () =>
+      request === generation && key === cacheKey.value && currentOwner?.() === owner
     pending.value = true
-    error.value = null
     try {
-      const content = await readChatImage({
-        projectSlug: slug,
-        chatId: activeChatId,
-        id: args.id,
-      })
+      const content = await readChatImage({ projectSlug: meta.projectSlug, chatId: meta.id, id })
+      if (!isCurrent()) {
+        return
+      }
       const url = `data:${content.mediaType};base64,${content.base64}`
-      dataUrlCache.set(cacheKey.value, url)
+      dataUrlCache.set(key, url)
       dataUrl.value = url
     } catch (caught) {
-      dataUrl.value = null
+      if (!isCurrent()) {
+        return
+      }
       error.value = caught instanceof Error ? caught.message : 'Unknown error'
       toast.error('Could not load tool image', { description: error.value })
     } finally {
-      pending.value = false
+      if (isCurrent()) {
+        pending.value = false
+      }
     }
   }
 
   const refresh = async (): Promise<void> => {
-    dataUrlCache.delete(cacheKey.value)
-    dataUrl.value = null
+    if (cacheKey.value) {
+      dataUrlCache.delete(cacheKey.value)
+    }
     await load()
   }
 
-  watch(cacheKey, async () => {
-    dataUrl.value = null
-    await load()
+  onMounted(() => {
+    watch(cacheKey, load, { immediate: true })
   })
-
-  onMounted(async () => {
-    await load()
+  onScopeDispose(() => {
+    generation++
   })
 
   return { dataUrl, pending, error, refresh }

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { nextTick, shallowRef } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
 import useChatImage from '@/composables/use-chat-image'
+import { chatImageOwnerKey } from '@/services/chat/images'
 
 const state = vi.hoisted(() => ({
-  meta: { projectSlug: 'proj', id: 'chat-1' } as { projectSlug: string; id: string } | null,
   readChatImage: vi.fn<
     (args: { projectSlug: string; chatId: string; id: string }) => Promise<{
       base64: string
@@ -16,12 +16,12 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock('@/services/chat/images', () => ({
+  chatImageOwnerKey: Symbol('chatImageOwner'),
   readChatImage: state.readChatImage,
 }))
 
-vi.mock('@/composables/use-chat-store', () => ({
-  default: () => ({ meta: { value: state.meta } }),
-}))
+const session = (id: string) => shallowRef<{ projectSlug: string; id: string } | null>({ projectSlug: 'proj', id })
+const displayed = shallowRef({ meta: session('chat-1') })
 
 vi.mock('vue-sonner', () => ({
   toast: {
@@ -53,14 +53,17 @@ const Harness = defineComponent({
   `,
 })
 
-const mountImage = (id: string) => mount(Harness, { props: { id } })
+const mountImage = (id: string) => mount(Harness, {
+  props: { id },
+  global: { provide: { [chatImageOwnerKey]: () => displayed.value.meta } },
+})
 
 const text = (wrapper: ReturnType<typeof mountImage>, testId: string): string =>
   wrapper.get(`[data-testid="${testId}"]`).text()
 
 describe('useChatImage', () => {
   beforeEach(() => {
-    state.meta = { projectSlug: 'proj', id: 'chat-1' }
+    displayed.value = { meta: session('chat-1') }
     state.readChatImage.mockReset()
     state.toastError.mockReset()
   })
@@ -95,13 +98,57 @@ describe('useChatImage', () => {
   })
 
   it('skips the read when the chat meta is not available yet', async () => {
-    state.meta = null
+    displayed.value.meta.value = null
 
     const wrapper = mountImage('sha-three.png')
     await flushPromises()
 
     expect(state.readChatImage).not.toHaveBeenCalled()
     expect(text(wrapper, 'data-url')).toBe('')
+
+    state.readChatImage.mockResolvedValue({ base64: 'QUJD', mediaType: 'image/png' })
+    displayed.value.meta.value = { projectSlug: 'proj', id: 'chat-1' }
+    await flushPromises()
+    expect(text(wrapper, 'data-url')).toBe('data:image/png;base64,QUJD')
+  })
+
+  it('does not reload mounted thumbnails when another session is selected', async () => {
+    state.readChatImage.mockResolvedValue({ base64: 'QUJD', mediaType: 'image/png' })
+    const first = mountImage('first.png')
+    const second = mountImage('second.png')
+    await flushPromises()
+    displayed.value = { meta: session('chat-2') }
+    await flushPromises()
+    expect(state.readChatImage).toHaveBeenCalledTimes(2)
+    expect(state.toastError).not.toHaveBeenCalled()
+    first.unmount()
+    second.unmount()
+  })
+
+  it('ignores a late success without populating the next session cache', async () => {
+    state.readChatImage.mockResolvedValue({ base64: 'QUJD', mediaType: 'image/png' })
+    const previous = mountImage('late.png')
+    displayed.value = { meta: session('chat-2') }
+    await flushPromises()
+    expect(text(previous, 'data-url')).toBe('')
+    previous.unmount()
+    mountImage('late.png')
+    await flushPromises()
+    expect(state.readChatImage).toHaveBeenLastCalledWith({
+      projectSlug: 'proj', chatId: 'chat-2', id: 'late.png',
+    })
+  })
+
+  it('ignores read failures after a switch or unmount', async () => {
+    state.readChatImage.mockRejectedValue(new Error('missing'))
+    const previous = mountImage('switch.png')
+    displayed.value = { meta: session('chat-2') }
+    mountImage('unmounted.png').unmount()
+    await flushPromises()
+    expect(state.readChatImage).toHaveBeenCalledTimes(2)
+    expect(state.toastError).not.toHaveBeenCalled()
+    expect(text(previous, 'error')).toBe('')
+    previous.unmount()
   })
 
   it('reports a read failure and recovers on refresh', async () => {

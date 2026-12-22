@@ -217,6 +217,7 @@ export default () => {
 
   return {
     workbench,
+    paintedSession,
     contextActions,
     mcpPersonalConfig,
     mcpProjectConfig,

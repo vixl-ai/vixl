@@ -14,9 +14,11 @@ import ChatSubagentUsage from '@/components/chat/ChatSubagentUsage.vue'
 import ChatStackPillBar from '@/components/chat/ChatStackPillBar.vue'
 import useAgentThreadView from '@/composables/agent-thread-view'
 import type { ChatStackId } from '@/types/chat/chat-stack-id'
+import { chatImageOwnerKey } from '@/services/chat/images'
 
 const {
   workbench,
+  paintedSession,
   contextActions,
   mcpPersonalConfig,
   mcpProjectConfig,
@@ -67,6 +69,8 @@ const {
   handleContinue,
   handlePermissionLevelChange,
 } = useAgentThreadView()
+
+provide(chatImageOwnerKey, () => paintedSession.value?.meta)
 
 const countedTodos = computed(() =>
   todos.value.filter((todo) => todo.status !== 'cancelled'),
