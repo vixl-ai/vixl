@@ -1,4 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import orchestrationLock from '@/services/harness/subagent/orchestration-lock'
+  it('ignores hydrated model and reasoning preferences outside orchestration', () => {
+    const ctx = { projectSlug, chatId }
+    hydratePlanExecutionSession(projectSlug, chatId, {
+      subagentModel: 'openai::gpt-4o',
+      subagentReasoning: 'high',
+    })
+
+    expect(orchestrationLock({ ...ctx, mode: 'agent' })).toBeNull()
+    expect(orchestrationLock({ ...ctx, mode: 'orchestrator' })).toEqual({
+      model: 'openai::gpt-4o',
+      reasoning: 'high',
+    })
+  })
+
 import {
   beginPlanExecutionTurn,
   dropPlanExecutionSession,

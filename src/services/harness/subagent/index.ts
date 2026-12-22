@@ -1,3 +1,4 @@
+export { default as orchestrationLock } from './orchestration-lock'
 export { default as spawnSubagent } from './spawn'
 export { default as steerSubagent } from './steer'
 export { default as getSubagents } from './get-subagents'

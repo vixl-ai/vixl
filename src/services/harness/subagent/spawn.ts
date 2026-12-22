@@ -6,7 +6,7 @@ import {
   refreshFleetProjects,
 } from '@/composables/use-fleet-registry'
 import { noPoll, visibleStatus } from '@/services/harness/guidance'
-import { getPlanExecutionSession } from '@/services/harness/plan-execution-session'
+import orchestrationLock from '@/services/harness/subagent/orchestration-lock'
 import {
   register as registerSubagent,
   resolve as resolveSubagent,
@@ -120,17 +120,13 @@ const spawnSubagent = (ctx: HarnessToolContext) =>
       const workspace = await resolveSpawnWorkspace(ctx, workspaceSlug)
 
       const subagentId = crypto.randomUUID()
-      const lockedSubagentModel = getPlanExecutionSession(
-        ctx.projectSlug,
-        ctx.chatId,
-      ).subagentModel
       const agentDefinition = await resolveAgentDefinition(
         workspace?.projectRoot ?? ctx.projectRoot,
         agentName,
       ).catch(() => null)
       const model = await resolveSpawnModel({
         callModel,
-        lockedModel: lockedSubagentModel,
+        lockedModel: orchestrationLock(ctx)?.model ?? null,
         frontmatterModel: agentDefinition?.model,
         settings: ctx.settings,
       })

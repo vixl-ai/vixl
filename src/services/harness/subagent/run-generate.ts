@@ -13,7 +13,7 @@ import resolveModelRefForCall from '@/services/models/resolve-model-ref-for-call
 import toCachedInstructions from '@/services/models/to-cached-instructions'
 import resolveAgentDefinition from '@/services/agents/resolve-agent-definition'
 import parseModelRef from '@/utils/parse-model-ref'
-import { getPlanExecutionSession } from '@/services/harness/plan-execution-session'
+import orchestrationLock from '@/services/harness/subagent/orchestration-lock'
 import resolveModelVision from '@/services/harness/resolve-model-vision'
 import buildHarnessTools from '@/services/harness/build-harness-tools'
 import intersectToolAllowlist from '@/services/harness/intersect-tool-allowlist'
@@ -72,7 +72,6 @@ const runSubagentGenerate = async (args: {
   const nestedMembers = args.workspace ? undefined : ctx.members
   await throwIfSshSubagentSessionDown(nestedProjectRoot)
 
-  const session = getPlanExecutionSession(ctx.projectSlug, ctx.chatId)
   const agentDefinition = await resolveAgentDefinition(nestedProjectRoot, agentName).catch(
     () => null,
   )
@@ -83,7 +82,7 @@ const runSubagentGenerate = async (args: {
   }
 
   const reasoning = pickResolvedReasoning([
-    session.subagentReasoning,
+    orchestrationLock(ctx)?.reasoning,
     agentDefinition?.reasoning,
     resolveCatalogReasoning(ctx.settings, modelRef),
     resolveReasoningForRole('subagent', ctx.settings),
