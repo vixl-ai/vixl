@@ -1,15 +1,3 @@
-  it('only passes the saved model lock to orchestrator turns in the same chat', async () => {
-    const subagentModel = 'openai::gpt-4o'
-    getPlanExecutionSession.mockReturnValue({ subagentModel })
-
-    for (const mode of ['orchestrator', 'agent', 'ask', 'plan', 'orchestrator'] as const) {
-      await execute(mode)
-      expect(resolveSpawnModel).toHaveBeenLastCalledWith(
-        expect.objectContaining({ lockedModel: mode === 'orchestrator' ? subagentModel : null }),
-      )
-    }
-  })
-
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HarnessToolContext } from '@/types/harness/tool-context'
 import type { VixlChatMode, VixlSettings } from '@/types/vixl/vixl-settings'
@@ -135,6 +123,18 @@ describe('spawn_subagent capability enforcement', () => {
 
   const readOnlyModes: VixlChatMode[] = ['ask', 'plan']
   const writeAllowedModes: VixlChatMode[] = ['agent', 'orchestrator']
+
+  it('only passes the saved model lock to orchestrator turns in the same chat', async () => {
+    const subagentModel = 'openai::gpt-4o'
+    getPlanExecutionSession.mockReturnValue({ subagentModel })
+
+    for (const mode of ['orchestrator', 'agent', 'ask', 'plan', 'orchestrator'] as const) {
+      await execute(mode)
+      expect(resolveSpawnModel).toHaveBeenLastCalledWith(
+        expect.objectContaining({ lockedModel: mode === 'orchestrator' ? subagentModel : null }),
+      )
+    }
+  })
 
   it('rejects write capabilities in ask and plan', async () => {
     for (const mode of readOnlyModes) {
