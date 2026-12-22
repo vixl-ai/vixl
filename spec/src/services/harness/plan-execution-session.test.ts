@@ -89,6 +89,20 @@ describe('setActivePlanPath and hydrate', () => {
     expect(getPlanExecutionSession(projectSlug, chatId).activePlanPath).toBeNull()
   })
 
+  it('ignores hydrated model and reasoning preferences outside orchestration', () => {
+    const ctx = { projectSlug, chatId }
+    hydratePlanExecutionSession(projectSlug, chatId, {
+      subagentModel: 'openai::gpt-4o',
+      subagentReasoning: 'high',
+    })
+
+    expect(orchestrationLock({ ...ctx, mode: 'agent' })).toBeNull()
+    expect(orchestrationLock({ ...ctx, mode: 'orchestrator' })).toEqual({
+      model: 'openai::gpt-4o',
+      reasoning: 'high',
+    })
+  })
+
   it('hydratePlanExecutionSession sets activePlanPath when provided', () => {
     const planPath = '.vixl/plans/hydrated/PLAN.md'
     hydratePlanExecutionSession(projectSlug, chatId, {
