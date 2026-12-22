@@ -1,4 +1,5 @@
 import connectionKey from '@/services/mcp/connection-key'
+import { listHttpStates } from '@/services/mcp/mcp-http-client'
 import {
   isEnabledUnionedServer,
   listUnionedMcpServers,
@@ -69,6 +70,6 @@ export default async (
   const projectStatusLists = await Promise.all(
     extraScopeKeys.map(async (scopeKey) => listStatusesForScope(scopeKey)),
   )
-  const bulkStatuses = Object.assign({}, personalStatuses, ...projectStatusLists)
+  const bulkStatuses = Object.assign({}, personalStatuses, ...projectStatusLists, listHttpStates())
   return servers.map((server) => formatServerLine(server, bulkStatuses)).join('\n')
 }

@@ -14,6 +14,7 @@ import {
   resolveSshMoveRoot,
 } from '@/utils/ssh-project-root'
 import type { HarnessToolContext } from '@/types/harness/tool-context'
+import restoreMcp from './restore-mcp'
 
 const isWindowsDrivePath = (value: string): boolean => /^[A-Za-z]:[/\\]/.test(value)
 
@@ -77,6 +78,7 @@ const moveWorkspace = (ctx: HarnessToolContext) =>
       }
 
       const fromProjectSlug = ctx.projectSlug
+      const sourceRoot = ctx.projectRoot
       const moved = await moveChatToWorkspace({
         fromProjectSlug,
         chatId: ctx.chatId,
@@ -86,6 +88,20 @@ const moveWorkspace = (ctx: HarnessToolContext) =>
       ctx.projectRoot = moved.chat.projectRoot
       ctx.projectSlug = moved.chat.projectSlug
       ctx.members = undefined
+
+      let mcpIssues: string[]
+      try {
+        mcpIssues = await restoreMcp(sourceRoot, ctx)
+        if (mcpIssues.length) {
+          toast.error('Some MCP servers are unavailable', { description: mcpIssues.join(', ') })
+        }
+      } catch (error) {
+        const message = 'Could not verify MCP connections in the new workspace'
+        mcpIssues = [message]
+        toast.error(message, {
+          description: error instanceof Error ? error.message : 'Unknown error',
+        })
+      }
 
       try {
         await updateChatMeta(moved.chat.projectSlug, ctx.chatId, {
@@ -123,6 +139,7 @@ const moveWorkspace = (ctx: HarnessToolContext) =>
       return {
         ok: true,
         message: `Moved workspace to ${moved.chat.projectRoot}.`,
+        ...(mcpIssues.length ? { mcpIssues } : {}),
         projectSlug: moved.chat.projectSlug,
         projectRoot: moved.chat.projectRoot,
       }

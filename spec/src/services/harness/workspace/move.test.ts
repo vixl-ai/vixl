@@ -17,6 +17,9 @@ const updateChatMeta = vi.hoisted(() =>
 )
 
 const toastError = vi.hoisted(() => vi.fn<(...args: unknown[]) => void>())
+const restoreMcp = vi.hoisted(() => vi.fn<() => Promise<string[]>>().mockResolvedValue([]))
+
+vi.mock('@/services/harness/workspace/restore-mcp', () => ({ default: restoreMcp }))
 
 vi.mock('@/services/harness/permission', () => ({
   gateWorkspaceMovePermission,
@@ -106,8 +109,20 @@ describe('move_workspace tool', () => {
       error: 'User declined moving the workspace',
     })
     expect(moveChatToWorkspace).not.toHaveBeenCalled()
+    expect(restoreMcp).not.toHaveBeenCalled()
     expect(updateChatMeta).not.toHaveBeenCalled()
     expect(ctx.onHarnessEvent).not.toHaveBeenCalled()
+  })
+
+  it('reports missing MCP connections without failing the move', async () => {
+    const ctx = baseCtx()
+    restoreMcp.mockResolvedValueOnce(['docs: authentication required'])
+    const result = await execute({ rootPath: '/tmp/dest' }, ctx)
+    expect(restoreMcp).toHaveBeenCalledWith('/tmp/project', ctx)
+    expect(result).toMatchObject({ ok: true, mcpIssues: ['docs: authentication required'] })
+    expect(toastError).toHaveBeenCalledWith('Some MCP servers are unavailable', {
+      description: 'docs: authentication required',
+    })
   })
 
   it('calls Tauri with the resolved absolute path and mutates ctx', async () => {

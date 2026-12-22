@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockVixlTauri } from '../../../test-utils/mocks/vixl-tauri'
 import connectionKey from '@/services/mcp/connection-key'
 
+const httpStates = vi.hoisted(() => vi.fn<() => Record<string, unknown>>().mockReturnValue({}))
+vi.mock('@/services/mcp/mcp-http-client', () => ({ listHttpStates: httpStates }))
+
 const { readMcpConfig, mcpListStatuses } = vi.hoisted(() => ({
   readMcpConfig: vi.fn<(scope: string, projectRoot: string | null) => Promise<unknown>>(),
   mcpListStatuses: vi.fn<(scopeKey?: string) => Promise<Record<string, unknown>>>(),
@@ -68,6 +71,18 @@ describe('formatMcpCatalog', () => {
     expect(catalog).toContain('- docs (connected):')
     expect(catalog).toContain('search_docs: Search project docs')
     expect(catalog).not.toMatch(/- docs: not running/)
+  })
+
+  it('includes HTTP tools for the destination scope only', async () => {
+    readMcpConfig.mockResolvedValue({ servers: { docs: { type: 'http', url: 'https://example.org' } } })
+    mcpListStatuses.mockResolvedValue({})
+    httpStates.mockReturnValueOnce({
+      [docsKey]: connectedState('docs', 'new_docs', 'New'),
+      [connectionKey('/source', 'docs')]: connectedState('docs', 'old_docs', 'Old'),
+    })
+    const catalog = await formatMcpCatalog(projectRoot)
+    expect(catalog).toContain('new_docs')
+    expect(catalog).not.toContain('old_docs')
   })
 
   it('looks up personal servers by composite key', async () => {
